@@ -86,6 +86,10 @@ function pctOf(r) {
   if (r.pct !== '' && r.pct != null && !isNaN(+r.pct)) return clamp(+r.pct, 0, 100);
   return null;
 }
+function notesOf(r) { return ((r && r.notes) || []).filter(function (n) { return String(n).trim(); }); }
+function hasNumbers(r) { return pctOf(r) != null || attendanceOf(r) != null; }
+// a teacher is shown as soon as there is anything to show: numbers, or just a written comment
+function hasFeedback(r) { return hasNumbers(r) || notesOf(r).length > 0; }
 function codeOf(s) { return s ? s.code : ''; }
 function lineRank(a) { var l = String(a.line || 'SMART').toUpperCase(); return l === 'SMART' ? 0 : l === 'JUNIOR' ? 1 : 2; }
 function entriesFor(d, weekId, subject) {
@@ -93,7 +97,7 @@ function entriesFor(d, weekId, subject) {
   var res = d.results[weekId] || {};
   return wk.m.assignments.map(function (a, i) {
     return { a: a, i: i, t: byId(d.teachers, a.teacherId), s: byId(d.streams, a.streamId), r: res[a.id] };
-  }).filter(function (e) { return e.a.subject === subject && e.t && (pctOf(e.r) != null || attendanceOf(e.r) != null); })
+  }).filter(function (e) { return e.a.subject === subject && e.t && hasFeedback(e.r); })
     .sort(function (x, y) { return lineRank(x.a) - lineRank(y.a) || codeOf(x.s).localeCompare(codeOf(y.s), 'kk') || x.i - y.i; });
 }
 function visibleWeeks(d, subject, withDrafts) {
@@ -175,7 +179,7 @@ function rosterHTML(d, k, entries, weekLabel) {
           '<span class="rosterNum">' + String(x.i + 1).padStart(2, '0') + '</span>' +
           '<span class="rosterPh">' + (photo ? '<img src="' + esc(photo) + '" alt="" loading="lazy" decoding="async">' : '<b>' + esc(initials(e.t.display)) + '</b>') + '</span>' +
           '<span class="rosterTxt"><span class="rosterName">' + esc(e.t.display) + '</span><span class="rosterCode">' + esc(e.s ? e.s.code : '') + '</span></span>' +
-          '<span class="rosterMetrics"><span>Ұнату <b>' + (pctOf(e.r) == null ? '—' : fmtPct(pctOf(e.r)) + '%') + '</b></span><span>Қатысым <b>' + (attendanceOf(e.r) == null ? '—' : fmtPct(attendanceOf(e.r)) + '%') + '</b></span></span>' +
+          '<span class="rosterMetrics">' + (hasNumbers(e.r) ? '<span>Ұнату <b>' + (pctOf(e.r) == null ? '—' : fmtPct(pctOf(e.r)) + '%') + '</b></span><span>Қатысым <b>' + (attendanceOf(e.r) == null ? '—' : fmtPct(attendanceOf(e.r)) + '%') + '</b></span>' : '<span>Пікір жазылған</span>') + '</span>' +
           '<span class="rosterGo" aria-hidden="true">→</span></button>';
       }).join('') + '</div>';
     }).join('') +
@@ -200,7 +204,7 @@ function teacherHTML(d, e, i, weekLabel) {
   var theme = i % 2 === 0 ? 'dark' : 'light', side = i % 2 === 0 ? 'right' : 'left', sig = (i % 5) + 1;
   var r = e.r, pct = pctOf(r), L = num(r.liked), A = num(r.avg), X = num(r.disliked), T = L + A + X;
   var photo = curPhotos()[e.t.id];
-  var notes = (r.notes || []).filter(function (n) { return String(n).trim(); });
+  var notes = notesOf(r), numbers = hasNumbers(r); // comment only: name + comment, without empty «—» figures
   var lessons = num(r.lessons);
   var meta = [];
   if (lessons) meta.push(lessons + ' сабақ');
@@ -211,9 +215,9 @@ function teacherHTML(d, e, i, weekLabel) {
     '<div class="flow"><div class="row"><div class="textCol">' +
     '<div class="badges"><span class="pill solid">' + esc(d.subjects[e.a.subject].name) + '</span><span class="pill ghost">' + esc(weekLabel) + '</span>' + line + '</div>' +
     '<h2 class="name">' + (e.s ? esc(e.s.code) + ' <i>|</i> ' : '') + esc(e.t.display) + '</h2>' +
-    '<div class="pctRow"><span class="pctNum">' + fmtPct(pct) + '</span><span class="pctSign">' + (pct == null ? '' : '%') + '</span><span class="pctCap">ұнату<br>пайызы</span></div>' +
+    (numbers ? '<div class="pctRow"><span class="pctNum">' + fmtPct(pct) + '</span><span class="pctSign">' + (pct == null ? '' : '%') + '</span><span class="pctCap">ұнату<br>пайызы</span></div>' : '') +
     (pct == null ? '' : '<div class="pctTrack"><div class="pctFill" style="--pct:' + pct.toFixed(2) + '"></div></div>') +
-    attendanceHTML(r) +
+    (numbers ? attendanceHTML(r) : '') +
     (T ? votesHTML(L, A, X, T) : '') +
     (meta.length ? '<p class="meta">' + meta.join(' · ') + '</p>' : '') +
     (notes.length ? '<ol class="analysis">' + notes.map(function (n) { return '<li' + (isTip(n) ? ' class="tip"' : '') + '>' + esc(stripTip(n)) + '</li>'; }).join('') + '</ol>' : '') +
@@ -665,7 +669,7 @@ function avatar(id, name) {
   var p = draftPhotos[id];
   return p ? '<img class="aAva" src="' + esc(p) + '" alt="">' : '<span class="aAva">' + esc(initials(name)) + '</span>';
 }
-function resultCount(weekId) { var r = draft.results[weekId] || {}; return Object.keys(r).filter(function (k) { return pctOf(r[k]) != null; }).length; }
+function resultCount(weekId) { var r = draft.results[weekId] || {}; return Object.keys(r).filter(function (k) { return hasFeedback(r[k]); }).length; }
 
 function importRow(note) {
   return '<div class="aRow" style="margin-top:12px"><button class="aBtn primary" type="button" data-act="import">SapaLine-нан импорттау</button>' +
@@ -681,7 +685,7 @@ function tabResults() {
     ws.slice().reverse().map(function (x) { return opt(x.id, x.label + (x.w.published ? '  · сайтта' : '  · жоба'), x.id === wk.id); }).join('') + '</select></label>' +
     '<label class="aToggle"><input type="checkbox" data-bind="months|' + wk.m.id + '|weeks|' + wk.w.id + '|published"' + (wk.w.published ? ' checked' : '') + '><span>Бұл апта сайтта көрінсін</span></label></div>' +
     importRow('Ұнату және қатысым деректерін SapaLine-нан алып, мұғалім-поток бойынша қосады') +
-    '<p class="aHint" style="margin-top:12px">Қолмен толтыру да мүмкін: SapaLine-дағы «Ұнау %» ұяшығын ашқанда шығатын <b>Ұнады / Орташа / Ұнамады</b> сандарын апта бойынша қосып жазыңыз — пайыз өзі есептеледі. Сан болмаса, тек пайызды жазуға болады. Қатысым: «Қатысты» және «Жалпы» сандарын немесе пайызын жазыңыз. Пікірлер: әр жолға бір пікір, «-» белгісімен басталған жол ұсыныс болып көрсетіледі. Нәтижесі жоқ мұғалім сайтта шықпайды.</p></div>';
+    '<p class="aHint" style="margin-top:12px">Қолмен толтыру да мүмкін: SapaLine-дағы «Ұнау %» ұяшығын ашқанда шығатын <b>Ұнады / Орташа / Ұнамады</b> сандарын апта бойынша қосып жазыңыз — пайыз өзі есептеледі. Сан болмаса, тек пайызды жазуға болады. Қатысым: «Қатысты» және «Жалпы» сандарын немесе пайызын жазыңыз. Пікірлер: әр жолға бір пікір, «-» белгісімен басталған жол ұсыныс болып көрсетіледі. Тек пікір жазылса да, мұғалім сайтта өз атымен шығады; саны да, пікірі де жоқ мұғалім шықпайды.</p></div>';
   var body = SUBJ_KEYS.map(function (k) {
     var rows = wk.m.assignments.filter(function (a) { return a.subject === k; });
     var title = '<div class="aSubjHead">' + emblemSVG(k) + esc(d.subjects[k].name) + ' · ' + wk.label + '</div>';
@@ -762,7 +766,7 @@ function tabStreams() {
 
 function tabPeriods() {
   var d = draft;
-  return '<div class="aCard"><div class="aRow" style="justify-content:space-between"><p class="aHint" style="margin:0">Жаңа ай қосқанда соңғы айдағы «кім қайда береді» тізімі көшіріледі — өзгергенін ғана түзетесіз. Апта сайтта «Сайтта» қосулы және нәтижесі бар болғанда ғана көрінеді.</p>' +
+  return '<div class="aCard"><div class="aRow" style="justify-content:space-between"><p class="aHint" style="margin:0">Жаңа ай қосқанда соңғы айдағы «кім қайда береді» тізімі көшіріледі — өзгергенін ғана түзетесіз. Апта сайтта «Сайтта» қосулы және нәтижесі немесе пікірі бар болғанда ғана көрінеді.</p>' +
     '<button class="aBtn primary" type="button" data-act="month-add">+ Ай қосу</button></div></div>' +
     d.months.slice().reverse().map(function (m) {
       return '<div class="aCard aMonth"><div class="aRow"><label class="aField" style="flex:0 1 160px"><span>Ай</span><input class="aIn" data-bind="months|' + m.id + '|label" value="' + esc(m.label) + '"></label>' +
