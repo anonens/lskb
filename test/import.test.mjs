@@ -95,4 +95,16 @@ const entry = { a: { subject: 'geo', line: 'SMART' }, t: { id: 't_kuanysh', disp
 const html = ctx.teacherHTML(saved, entry, 0, '4-АЙ 1-АПТА');
 assert.match(html, /Қатысым пайызы/); assert.match(html, /<strong>0%<\/strong>/); assert.ok(!html.includes('NaN'));
 assert.match(ctx.attendanceHTML({}), /Дерек әлі енгізілмеген/);
+// A row with nothing but a written comment still shows whose comment it is, without empty «—» figures.
+const commentOnly = ctx.teacherHTML(saved, { ...entry, r: { liked: '', avg: '', disliked: '', lessons: '', notes: ['Жай пікір'] } }, 0, '4-АЙ 1-АПТА');
+assert.match(commentOnly, /ГЕОМ-21/); assert.match(commentOnly, /Нұрдәулет ағай/); assert.match(commentOnly, /<li>Жай пікір<\/li>/);
+assert.ok(!/pctNum|class="attendance"/.test(commentOnly));
+vm.runInContext(app.slice(app.indexOf('function byId('), app.indexOf('/* ================= view state')), ctx);
+const wkState = {
+  teachers: [{ id: 't1', display: 'А' }, { id: 't2', display: 'Ә' }, { id: 't3', display: 'Б' }], streams: [],
+  months: [{ id: 'm', label: '1-АЙ', weeks: [{ id: 'w', label: '1-АПТА', published: true }, { id: 'w2', label: '2-АПТА', published: true }], assignments: ['t1', 't2', 't3'].map((t) => ({ id: 'a_' + t, teacherId: t, subject: 'geo' })) }],
+  results: { w: { a_t1: { liked: 1, avg: 0, disliked: 0 }, a_t2: { notes: ['Жай пікір'] }, a_t3: { notes: ['  '] } } },
+};
+assert.deepEqual([...ctx.entriesFor(wkState, 'w', 'geo')].map((e) => e.t.id), ['t1', 't2'], 'comment-only teacher is listed, an empty row is not');
+assert.deepEqual([...ctx.visibleWeeks(wkState, 'geo', false)].map((x) => x.id), ['w'], 'a week without numbers or comments stays hidden');
 console.log('✓ Import aggregation, safe reimport, attendance, migration and public rendering');
